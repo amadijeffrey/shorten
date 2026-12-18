@@ -1,0 +1,43 @@
+# Checks, builds and pushes the shorten image to Artifact Registry.
+#   gcloud builds submit --config cloudbuild.yaml --region REGION \
+#     --service-account projects/PROJECT_ID/serviceAccounts/cloudbuild@PROJECT_ID.iam.gserviceaccount.com \
+#     --substitutions _REGION=REGION
+# Images are tagged with the build ID until the repo is in git and builds run
+# from a trigger, at which point $SHORT_SHA becomes the better tag.
+substitutions:
+  _REGION: us-central1
+  _REPOSITORY: shorten
+  _IMAGE: ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPOSITORY}/shorten
+
+options:
+  dynamicSubstitutions: true
+  # Required when the build runs as a user-specified service account.
+  logging: CLOUD_LOGGING_ONLY
+
+steps:
+  - id: install
+    name: node:20-alpine
+    entrypoint: npm
+    args: ['ci']
+
+  - id: typecheck
+    name: node:20-alpine
+    entrypoint: npm
+    args: ['run', 'typecheck']
+    waitFor: ['install']
+
+  - id: test
+    name: node:20-alpine
+    entrypoint: npm
+    args: ['test']
+    waitFor: ['install']
+
+  # Cloud Build workers are linux/amd64, which is what Cloud Run runs.
+  - id: build
+    name: gcr.io/cloud-builders/docker
+    args: ['build', '-t', '${_IMAGE}:${BUILD_ID}', '.']
+    waitFor: ['typecheck', 'test']
+
+# Pushed only after every step succeeds.
+images:
+  - ${_IMAGE}:${BUILD_ID}

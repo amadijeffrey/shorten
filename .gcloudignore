@@ -1,0 +1,13 @@
+# Files not uploaded by `gcloud builds submit`. The build runs `npm ci` itself.
+.git
+node_modules
+dist
+.env
+.env.*
+# Infrastructure (and any local state or secrets) never belongs in a build upload.
+infra
+*.tfstate
+*.tfstate.*
+*.tfvars
+*-key.json
+*credentials*.json

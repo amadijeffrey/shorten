@@ -1,0 +1,12 @@
+node_modules
+dist
+test
+.git
+.env
+.env.*
+infra
+*.tfstate
+*.tfstate.*
+*.tfvars
+*-key.json
+*credentials*.json

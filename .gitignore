@@ -1,0 +1,40 @@
+# Dependencies and build output
+node_modules
+dist
+coverage
+
+# Environment files (keep a committed .env.example if one is added)
+.env
+.env.*
+!.env.example
+
+# Terraform: state holds secrets in plain text (DB password, scramble key, API key)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+# Per-environment values may contain secrets; commit *.tfvars.example instead
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+
+# GCP / private keys and credentials
+*-key.json
+*credentials*.json
+service-account*.json
+*.pem
+*.key
+*.p12
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+*.log
+npm-debug.log*
