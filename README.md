@@ -46,3 +46,7 @@ npm run typecheck
 | `PORT` | all | Default 8080 (Cloud Run sets it) |
 
 Migrations: `node dist/migrate.js` (the `migrate` service runs it in compose).
+
+## Deploy
+
+GCP via Terraform and Cloud Build: see [infra/README.md](infra/README.md).

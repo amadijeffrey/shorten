@@ -1,13 +1,16 @@
-# Checks, builds and pushes the shorten image to Artifact Registry.
+# Test, build, push, migrate and deploy. The push-to-main trigger (infra/build.tf)
+# runs this with the defaults. A manual build uploads the local folder instead:
 #   gcloud builds submit --config cloudbuild.yaml --region REGION \
-#     --service-account projects/PROJECT_ID/serviceAccounts/cloudbuild@PROJECT_ID.iam.gserviceaccount.com \
-#     --substitutions _REGION=REGION
-# Images are tagged with the build ID until the repo is in git and builds run
-# from a trigger, at which point $SHORT_SHA becomes the better tag.
+#     --service-account BUILD_SERVICE_ACCOUNT \
+#     --gcs-source-staging-dir gs://BUILD_SOURCE_BUCKET/source \
+#     --substitutions _REGION=REGION,_DEPLOY=false
+# _DEPLOY=false only builds and pushes: needed for the very first image, before
+# the migrate job and services exist.
 substitutions:
-  _REGION: us-central1
+  _REGION: europe-central2
+  _DEPLOY: 'true'
   _REPOSITORY: shorten
-  _IMAGE: ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPOSITORY}/shorten
+  _IMAGE: ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPOSITORY}/shorten:${BUILD_ID}
 
 options:
   dynamicSubstitutions: true
@@ -35,9 +38,42 @@ steps:
   # Cloud Build workers are linux/amd64, which is what Cloud Run runs.
   - id: build
     name: gcr.io/cloud-builders/docker
-    args: ['build', '-t', '${_IMAGE}:${BUILD_ID}', '.']
+    args: ['build', '-t', '${_IMAGE}', '.']
     waitFor: ['typecheck', 'test']
 
-# Pushed only after every step succeeds.
-images:
-  - ${_IMAGE}:${BUILD_ID}
+  # Pushed here, not via `images:`, because the deploy steps below need it now.
+  - id: push
+    name: gcr.io/cloud-builders/docker
+    args: ['push', '${_IMAGE}']
+
+  # Migrations run before new code serves traffic, so they must stay compatible
+  # with the previous release, which keeps serving during the rollout.
+  - id: migrate
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        if [ "${_DEPLOY}" != "true" ]; then echo "skipping migrate"; exit 0; fi
+        gcloud run jobs update shorten-migrate --image=${_IMAGE} --region=${_REGION} &&
+        gcloud run jobs execute shorten-migrate --region=${_REGION} --wait
+
+  - id: deploy-write
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        if [ "${_DEPLOY}" != "true" ]; then echo "skipping deploy"; exit 0; fi
+        gcloud run deploy shorten-write --image=${_IMAGE} --region=${_REGION}
+    waitFor: ['migrate']
+
+  - id: deploy-redirect
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        if [ "${_DEPLOY}" != "true" ]; then echo "skipping deploy"; exit 0; fi
+        gcloud run deploy shorten-redirect --image=${_IMAGE} --region=${_REGION}
+    waitFor: ['migrate']
